@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DPS Calculator</title>
+<style>
+body {
+    font-family: Arial;
+    background: #0f172a;
+    color: white;
+    padding: 20px;
+}
+
+h2 { margin-bottom: 10px; }
+
+.card {
+    background: #1e293b;
+    padding: 15px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+}
+
+.item {
+    margin: 5px 0;
+}
+
+input {
+    width: 70px;
+    margin: 3px;
+    padding: 5px;
+    border-radius: 6px;
+    border: none;
+}
+
+button {
+    background: #3b82f6;
+    color: white;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #2563eb;
+}
+
+.delete {
+    background: #ef4444;
+}
+
+.result {
+    background: #22c55e;
+    padding: 15px;
+    border-radius: 12px;
+    font-size: 18px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>DPS Calculator</h1>
+
+<div class="card">
+<h2>Base Stats (%)</h2>
+Damage <input id="base_dmg">
+Crit Chance <input id="base_cc">
+Crit Damage <input id="base_cd">
+</div>
+<div style="color:#facc15; font-size:14px;">
+    Only works for Abyssal Crown
+</div>
+<div class="card">
+<h2>Helmet</h2>
+<div id="hat"></div>
+<button onclick="addItem('hat')">+ Add</button>
+</div>
+
+<div class="card">
+<h2>Gloves</h2>
+<div id="armor"></div>
+<button onclick="addItem('armor')">+ Add</button>
+</div>
+
+<div class="card">
+<h2>Armor</h2>
+<div id="pants"></div>
+<button onclick="addItem('pants')">+ Add</button>
+</div>
+
+<div class="card">
+<h2>Shoes</h2>
+<div id="gloves"></div>
+<button onclick="addItem('gloves')">+ Add</button>
+</div>
+
+<button onclick="calculate()">?? Calculate Best DPS</button>
+
+<br><br>
+<div id="result"></div>
+
+<script>
+
+// ===== STORAGE =====
+function saveData() {
+    const data = {
+        base: {
+            dmg: base_dmg.value,
+            cc: base_cc.value,
+            cd: base_cd.value
+        },
+        hat: getItems("hat"),
+        armor: getItems("armor"),
+        pants: getItems("pants"),
+        gloves: getItems("gloves")
+    };
+    localStorage.setItem("dps_data", JSON.stringify(data));
+}
+
+function loadData() {
+    const data = JSON.parse(localStorage.getItem("dps_data"));
+    if (!data) return;
+
+    base_dmg.value = data.base.dmg;
+    base_cc.value = data.base.cc;
+    base_cd.value = data.base.cd;
+
+    loadItems("hat", data.hat);
+    loadItems("armor", data.armor);
+    loadItems("pants", data.pants);
+    loadItems("gloves", data.gloves);
+}
+
+// ===== ITEM =====
+function addItem(type, item = {dmg:"",cc:"",cd:""}) {
+    const div = document.createElement("div");
+    div.className = "item";
+
+    div.innerHTML = `
+        DMG <input value="${item.dmg}">
+        CC <input value="${item.cc}">
+        CD <input value="${item.cd}">
+        <button class="delete" onclick="this.parentElement.remove(); saveData()">X</button>
+    `;
+
+    div.querySelectorAll("input").forEach(i => {
+        i.addEventListener("input", saveData);
+    });
+
+    document.getElementById(type).appendChild(div);
+    saveData();
+}
+
+function loadItems(type, items) {
+    for (let item of items) addItem(type, item);
+}
+
+function getItems(type) {
+    const res = [];
+    const children = document.getElementById(type).children;
+
+    for (let c of children) {
+        const i = c.getElementsByTagName("input");
+        res.push({
+            dmg: parseFloat(i[0].value)||0,
+            cc: parseFloat(i[1].value)||0,
+            cd: parseFloat(i[2].value)||0
+        });
+    }
+    return res;
+}
+
+// ===== DPS =====
+function calcDPS(dmg, cc, cd) {
+    dmg+=20;
+    cc+=12.5;
+    cd+=20;
+    cc = Math.min(cc/100,1);
+    cd = cd/100;
+    dmg = dmg/100;
+    return (1-cc)*dmg + cc*dmg*(1+cd);
+}
+
+function calculate() {
+    const base_dmg_v = parseFloat(base_dmg.value)||0;
+    const base_cc_v = parseFloat(base_cc.value)||0;
+    const base_cd_v = parseFloat(base_cd.value)||0;
+
+    const hats = getItems("hat");
+    const armors = getItems("armor");
+    const pants = getItems("pants");
+    const gloves = getItems("gloves");
+
+    let best = 0;
+    let bestSet = null;
+
+    for (let h of hats)
+    for (let a of armors)
+    for (let p of pants)
+    for (let g of gloves) {
+
+        let dmg = base_dmg_v + h.dmg + a.dmg + p.dmg + g.dmg;
+        let cc = base_cc_v + h.cc + a.cc + p.cc + g.cc;
+        let cd = base_cd_v + h.cd + a.cd + p.cd + g.cd;
+
+        let dps = calcDPS(dmg, cc, cd);
+
+        if (dps > best) {
+            best = dps;
+            bestSet = {h,a,p,g};
+        }
+    }
+
+    if (!bestSet) return;
+
+    result.innerHTML = `
+    <div class="result">
+        <b>Best DPS:</b> ${best.toFixed(4)}<br><br>
+        <b>Best Set:</b><br>
+        Helmet ? DMG ${bestSet.h.dmg}% | CC ${bestSet.h.cc}% | CD ${bestSet.h.cd}%<br>
+        Gloves ? DMG ${bestSet.a.dmg}% | CC ${bestSet.a.cc}% | CD ${bestSet.a.cd}%<br>
+        Armor ? DMG ${bestSet.p.dmg}% | CC ${bestSet.p.cc}% | CD ${bestSet.p.cd}%<br>
+        Shoes ? DMG ${bestSet.g.dmg}% | CC ${bestSet.g.cc}% | CD ${bestSet.g.cd}%<br>
+    </div>
+    `;
+}
+
+// ===== INIT =====
+[base_dmg, base_cc, base_cd].forEach(i=>{
+    i.addEventListener("input", saveData);
+});
+
+loadData();
+
+</script>
+
+</body>
+</html>
